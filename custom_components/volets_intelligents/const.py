@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 DOMAIN = "volets_intelligents"
-VERSION = "2026.11.1"
+VERSION = "2026.12.12-mod1"
 NAME = "Volets Intelligents"
 
 # Fichiers statiques du frontend
