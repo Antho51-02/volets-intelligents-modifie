@@ -507,6 +507,22 @@ class VoletsManager:
 
         return moment("open", "sunrise"), moment("close", "sunset")
 
+    def _compute_cover_schedule(
+        self, now: datetime, cover: dict[str, Any],
+        default_open: datetime | None,
+        default_close: datetime | None,
+    ) -> tuple[datetime | None, datetime | None]:
+        """Applique les heures particulières d'un volet, sinon les heures globales."""
+        open_at = default_open
+        close_at = default_close
+        if cover.get("schedule_open_time"):
+            at = _parse_hhmm(cover["schedule_open_time"])
+            open_at = now.replace(hour=at.hour, minute=at.minute, second=0, microsecond=0)
+        if cover.get("schedule_close_time"):
+            at = _parse_hhmm(cover["schedule_close_time"])
+            close_at = now.replace(hour=at.hour, minute=at.minute, second=0, microsecond=0)
+        return open_at, close_at
+
     def effective_scenario(self, now: datetime) -> str:
         auto = self.config["settings"]["auto_scenario"]
         if auto["enabled"]:
@@ -581,7 +597,13 @@ class VoletsManager:
             facade = facades.get(cover["facade"])
             raw_exposed = raw_exposure[facade["id"]] if facade else False
             inp = self._cover_inputs(cover, facade, raw_exposed, sunny)
-            decision = decide(cover, inp, rt, env)
+            cover_open, cover_close = self._compute_cover_schedule(
+                now, cover, schedule_open, schedule_close
+            )
+            cover_env = copy.copy(env)
+            cover_env.schedule_open_at = cover_open
+            cover_env.schedule_close_at = cover_close
+            decision = decide(cover, inp, rt, cover_env)
             if decision.forget:
                 rt.shaded_by_us = False
             if rt.window_triggered and (
@@ -714,6 +736,8 @@ class VoletsManager:
             "enabled": cover["enabled"],
             "schedule_open_enabled": cover["schedule_open_enabled"],
             "schedule_close_enabled": cover["schedule_close_enabled"],
+            "schedule_open_time": cover.get("schedule_open_time"),
+            "schedule_close_time": cover.get("schedule_close_time"),
             "window_open_action": cover["window_open_action"],
             "window_triggered": bool(rt.window_triggered),
             "status": decision.status,
@@ -919,6 +943,63 @@ class VoletsManager:
             if cover["entity_id"] == entity_id:
                 cover[f"schedule_{which}_enabled"] = enabled
         await self.async_set_config(config)
+
+    async def async_set_cover_schedule_time(
+        self, entity_id: str, which: str, value: str | None
+    ) -> None:
+        """Définit une heure individuelle ou revient aux horaires globaux (`None`)."""
+        if which not in ("open", "close"):
+            raise HomeAssistantError("Type d'horaire inconnu")
+        if value is not None:
+            try:
+                _parse_hhmm(value)
+            except (TypeError, ValueError):
+                raise HomeAssistantError("Heure attendue au format HH:MM")
+        config = {**self.config, "covers": [dict(c) for c in self.config["covers"]]}
+        found = False
+        for cover in config["covers"]:
+            if cover["entity_id"] == entity_id:
+                cover[f"schedule_{which}_time"] = value
+                found = True
+        if not found:
+            raise HomeAssistantError("Volet inconnu")
+        await self.async_set_config(config)
+
+    async def async_cover_action(self, entity_id: str, action: str) -> None:
+        """Commande manuelle directe : ouvrir, fermer, arrêter ou position favorite My."""
+        cover = self._covers_by_id.get(entity_id)
+        if cover is None:
+            raise HomeAssistantError("Volet inconnu")
+        context = Context()
+        if action == "open":
+            await self._send_open(cover, context)
+        elif action == "close":
+            await self._send_close(cover, context)
+        elif action == "stop":
+            await self.hass.services.async_call(
+                "cover", "stop_cover", {"entity_id": entity_id}, blocking=False, context=context
+            )
+        elif action == "my":
+            button = cover.get("my_button_entity")
+            if button:
+                domain = button.split(".", 1)[0]
+                await self.hass.services.async_call(
+                    domain, "press", {"entity_id": button}, blocking=False, context=context
+                )
+            elif self._supports_position(entity_id) and cover.get("open_position", 100) < 100:
+                await self.hass.services.async_call(
+                    "cover",
+                    "set_cover_position",
+                    {"entity_id": entity_id, "position": cover["open_position"]},
+                    blocking=False,
+                    context=context,
+                )
+            else:
+                await self.hass.services.async_call(
+                    "cover", "stop_cover", {"entity_id": entity_id}, blocking=False, context=context
+                )
+        else:
+            raise HomeAssistantError("Action de volet inconnue")
 
     async def async_set_cover_window_action(self, entity_id: str, action: str) -> None:
         """Action du volet quand sa fenêtre s'ouvre : none, close ou button."""

@@ -141,6 +141,9 @@ DEFAULT_COVER: dict[str, Any] = {
     "enabled": True,
     "schedule_open_enabled": True,
     "schedule_close_enabled": True,
+    "schedule_open_time": None,
+    "schedule_close_time": None,
+    "my_button_entity": None,
     "close_method": CLOSE_POSITION,
     "close_position": 10,
     "button_entity": None,
@@ -207,6 +210,12 @@ def _time(value: Any) -> str:
     if not isinstance(value, str) or not _TIME_RE.fullmatch(value):
         raise vol.Invalid("heure attendue au format HH:MM")
     return value
+
+
+def _nullable_time(value: Any) -> str | None:
+    if value in (None, ""):
+        return None
+    return _time(value)
 
 
 def _num(minimum: float, maximum: float):
@@ -366,6 +375,9 @@ _COVER = vol.Schema(
         vol.Required("enabled"): _bool,
         vol.Required("schedule_open_enabled"): _bool,
         vol.Required("schedule_close_enabled"): _bool,
+        vol.Required("schedule_open_time"): _nullable_time,
+        vol.Required("schedule_close_time"): _nullable_time,
+        vol.Required("my_button_entity"): _entity("button", "input_button"),
         vol.Required("close_method"): vol.In(CLOSE_METHODS),
         vol.Required("close_position"): _int(0, 100),
         vol.Required("button_entity"): _entity("button", "input_button"),

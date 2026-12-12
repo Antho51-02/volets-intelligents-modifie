@@ -236,7 +236,13 @@ const I18N = {
     "dash.moveUp": "Monter {name}",
     "dash.moveDown": "Descendre {name}",
     "dash.drag": "Glisser pour déplacer {name}",
-    "dash.orderHint": "Utilisez les flèches (ou glissez la poignée sur ordinateur) pour changer l'ordre. L'ordre est enregistré tout de suite.",
+    "dash.orderHint": "Glissez la poignée sur ordinateur pour changer l'ordre des volets.",
+    "dash.openCover": "Ouvrir {name}",
+    "dash.stopCover": "Arrêter {name}",
+    "dash.myCover": "Position favorite My de {name}",
+    "dash.closeCover": "Fermer {name}",
+    "dash.openTime": "Ouverture",
+    "dash.closeTime": "Fermeture",
     "dash.orderSaved": "Ordre des volets enregistré.",
     "dash.window.open": "Fenêtre ouverte",
     "dash.window.closed": "Fenêtre fermée",
@@ -300,6 +306,8 @@ const I18N = {
     "covers.closePosition": "Position de fermeture (protégé)",
     "covers.closePositionButtonHelp": "Méthode « bouton » : réglez ici la même position que celle atteinte par le bouton favori (la protection doit être équivalente à l'action du bouton).",
     "covers.openPosition": "Position d'ouverture",
+    "covers.myButton": "Bouton My / position favorite",
+    "covers.myButtonHelp": "Bouton qui active la position favorite programmée dans le moteur du volet.",
     "covers.roomTemp": "Température de la pièce",
     "covers.windows": "Fenêtres / portes (capteurs d'ouverture)",
     "covers.windowSensor": "capteur d'ouverture",
@@ -721,7 +729,13 @@ const I18N = {
     "dash.moveUp": "Move {name} up",
     "dash.moveDown": "Move {name} down",
     "dash.drag": "Drag to move {name}",
-    "dash.orderHint": "Use the arrows (or drag the handle on a computer) to change the order. The order is saved immediately.",
+    "dash.orderHint": "Drag the handle on a computer to change the shutter order.",
+    "dash.openCover": "Open {name}",
+    "dash.stopCover": "Stop {name}",
+    "dash.myCover": "Favourite My position for {name}",
+    "dash.closeCover": "Close {name}",
+    "dash.openTime": "Opening",
+    "dash.closeTime": "Closing",
     "dash.orderSaved": "Shutter order saved.",
     "dash.window.open": "Window open",
     "dash.window.closed": "Window closed",
@@ -785,6 +799,8 @@ const I18N = {
     "covers.closePosition": "Closing position (protected)",
     "covers.closePositionButtonHelp": "\"Button\" method: set here the same position the favorite button reaches (the protection must match what the button does).",
     "covers.openPosition": "Opening position",
+    "covers.myButton": "My / favourite position button",
+    "covers.myButtonHelp": "Button that activates the favourite position programmed in the shutter motor.",
     "covers.roomTemp": "Room temperature",
     "covers.windows": "Windows / doors (opening sensors)",
     "covers.windowSensor": "opening sensor",
@@ -1235,6 +1251,10 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 .drag-handle { flex: none; min-width: 28px; min-height: 44px; display: inline-flex; align-items: center; justify-content: center; cursor: grab; color: var(--secondary-text-color, #727272); user-select: none; letter-spacing: -2px; }
 .move-btns { display: flex; gap: 4px; flex: none; }
 .cover-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; flex: none; }
+.cover-controls { display: flex; gap: 4px; flex: none; }
+.cover-schedules { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; }
+.schedule-time { display: inline-flex; align-items: center; gap: 4px; }
+.schedule-time input { width: 95px; }
 .btn.icon { min-width: 44px; padding: 0; }
 .ent-cover { display: flex; flex-direction: column; gap: 6px; padding: 10px 0; }
 .ent-row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; }
@@ -1803,10 +1823,10 @@ class VoletsIntelligentsPanel extends HTMLElement {
         if (!group.length) return null;
         return el("div", { class: "cover-group" },
           el("h3", { class: "group-title", text: names.get(id) || this._t("dash.noFacadeGroup") }),
-          group.map((c, i) => this._coverRow(c, busyAll, group, i, reorderable)));
+          group.map((c, i) => this._coverRow(c, busyAll, group, i, reorderable, st)));
       });
     } else {
-      body = covers.map((c, i) => this._coverRow(c, busyAll, covers, i, reorderable));
+      body = covers.map((c, i) => this._coverRow(c, busyAll, covers, i, reorderable, st));
     }
     return el("section", { class: "card" }, header, hint,
       el("p", { class: "small muted", text: this._t("dash.flagLegend") }), body);
@@ -1870,7 +1890,7 @@ class VoletsIntelligentsPanel extends HTMLElement {
     return badge;
   }
 
-  _coverRow(c, busyAll, group = [c], index = 0, reorderable = false) {
+  _coverRow(c, busyAll, group = [c], index = 0, reorderable = false, st = null) {
     const color = STATUS_COLORS[c.status] || "grey";
     const paused = isPaused(c);
     const name = c.name || c.entity_id;
@@ -1903,13 +1923,43 @@ class VoletsIntelligentsPanel extends HTMLElement {
         if (from && group.some((g) => g.entity_id === from)) this._dropCover(from, c.entity_id);
       });
     }
-    const arrows = canMove ? el("div", { class: "move-btns" },
-      el("button", { class: "btn icon", type: "button", text: "↑", disabled: index === 0,
-        "aria-label": this._t("dash.moveUp", { name }), title: this._t("dash.moveUp", { name }),
-        onclick: () => this._swapCovers(group, index, index - 1) }),
-      el("button", { class: "btn icon", type: "button", text: "↓", disabled: index === group.length - 1,
-        "aria-label": this._t("dash.moveDown", { name }), title: this._t("dash.moveDown", { name }),
-        onclick: () => this._swapCovers(group, index, index + 1) })) : null;
+    const controls = el("div", { class: "cover-controls" },
+      el("button", { class: "btn icon", type: "button", text: "↑", disabled: busyAll,
+        "aria-label": this._t("dash.openCover", { name }), title: this._t("dash.openCover", { name }),
+        onclick: () => this._command({ command: "cover_action", entity_id: c.entity_id, action: "open" },
+          `cover-${c.entity_id}`) }),
+      el("button", { class: "btn icon", type: "button", text: "■", disabled: busyAll,
+        "aria-label": this._t("dash.stopCover", { name }), title: this._t("dash.stopCover", { name }),
+        onclick: () => this._command({ command: "cover_action", entity_id: c.entity_id, action: "stop" },
+          `cover-${c.entity_id}`) }),
+      el("button", { class: "btn icon", type: "button", text: "My", disabled: busyAll,
+        "aria-label": this._t("dash.myCover", { name }), title: this._t("dash.myCover", { name }),
+        onclick: () => this._command({ command: "cover_action", entity_id: c.entity_id, action: "my" },
+          `cover-${c.entity_id}`) }),
+      el("button", { class: "btn icon", type: "button", text: "↓", disabled: busyAll,
+        "aria-label": this._t("dash.closeCover", { name }), title: this._t("dash.closeCover", { name }),
+        onclick: () => this._command({ command: "cover_action", entity_id: c.entity_id, action: "close" },
+          `cover-${c.entity_id}`) }));
+    const openTime = el("label", { class: "schedule-time" },
+      el("span", { text: this._t("dash.openTime") }),
+      el("input", {
+        type: "time",
+        value: c.schedule_open_time || (st && st.schedule_open ? st.schedule_open : ""),
+        disabled: busyAll,
+        onchange: (e) => this._command({
+          command: "set_schedule_time", entity_id: c.entity_id, which: "open", value: e.target.value,
+        }, `cover-${c.entity_id}`),
+      }));
+    const closeTime = el("label", { class: "schedule-time" },
+      el("span", { text: this._t("dash.closeTime") }),
+      el("input", {
+        type: "time",
+        value: c.schedule_close_time || (st && st.schedule_close ? st.schedule_close : ""),
+        disabled: busyAll,
+        onchange: (e) => this._command({
+          command: "set_schedule_time", entity_id: c.entity_id, which: "close", value: e.target.value,
+        }, `cover-${c.entity_id}`),
+      }));
     row.append(
       ...[handle,
         el("div", { class: "cover-main" },
@@ -1919,8 +1969,9 @@ class VoletsIntelligentsPanel extends HTMLElement {
           el("div", { class: "cover-meta small muted" },
             el("span", { text: this._t("dash.position", { value: this._num(c.position, "%", 0) }) }),
             el("span", { text: this._t("dash.room", { value: this._num(c.room_temp, "°C") }) }),
-            c.paused_until ? el("span", { text: this._t("dash.pausedUntil", { time: this._time(c.paused_until) }) }) : null)),
-        el("div", { class: "cover-actions" }, arrows,
+              c.paused_until ? el("span", { text: this._t("dash.pausedUntil", { time: this._time(c.paused_until) }) }) : null),
+            el("div", { class: "cover-schedules" }, openTime, closeTime)),
+          el("div", { class: "cover-actions" }, controls,
           ...[["enabled", "solar", c.enabled !== false], ["schedule_open_enabled", "open", c.schedule_open_enabled !== false],
             ["schedule_close_enabled", "close", c.schedule_close_enabled !== false]].map(([field, key, on]) => el("button", {
             class: "chip-toggle flag", type: "button", text: this._t(`dash.${key}Short`),
@@ -2192,6 +2243,7 @@ class VoletsIntelligentsPanel extends HTMLElement {
       entity_id: entityId, name, facade: facadeId, enabled: true,
       close_method: "position", close_position: facade ? facade.default_close_position : 10,
       button_entity: null, open_position: 100, room_temp_entity: null,
+      my_button_entity: null, schedule_open_time: null, schedule_close_time: null,
       window_entities: [], block_close_if_open: true, wind_sensitive: false, wind_action: "open",
       allow_open_closed_in: [],
       schedule_open_enabled: true, schedule_close_enabled: true,
@@ -2278,6 +2330,9 @@ class VoletsIntelligentsPanel extends HTMLElement {
     for (const k of ["schedule_open_enabled", "schedule_close_enabled"]) {
       if (cover[k] === undefined) cover[k] = cover.schedule_enabled !== false;
     }
+    if (cover.schedule_open_time === undefined) cover.schedule_open_time = null;
+    if (cover.schedule_close_time === undefined) cover.schedule_close_time = null;
+    if (cover.my_button_entity === undefined) cover.my_button_entity = null;
     delete cover.schedule_enabled;
     if (cover.window_open_position === undefined) cover.window_open_position = 30;
     if (!Array.isArray(cover.allow_open_closed_in)) cover.allow_open_closed_in = [];
@@ -2298,6 +2353,9 @@ class VoletsIntelligentsPanel extends HTMLElement {
 
     const buttonField = this._field(this._t("covers.buttonEntity"),
       this._text(cover, "button_entity", { list: "vi-dl-button", placeholder: "button.…" }));
+    const myButtonField = this._field(this._t("covers.myButton"),
+      this._text(cover, "my_button_entity", { list: "vi-dl-button", placeholder: "button.…" }),
+      this._t("covers.myButtonHelp"));
     const closePosField = this._field(this._t("covers.closePosition"), this._range(cover, "close_position"),
       this._t("covers.closePositionButtonHelp"));
     const closePosHelp = closePosField.querySelector(".help");
@@ -2369,6 +2427,7 @@ class VoletsIntelligentsPanel extends HTMLElement {
           this._field(this._t("covers.closeMethod"),
             this._select(cover, "close_method", CLOSE_METHODS.map((m) => [m, this._t(`method.${m}`)]), syncMethod)),
           buttonField,
+          myButtonField,
           closePosField,
           this._field(this._t("covers.openPosition"), this._range(cover, "open_position")),
           this._field(this._t("covers.roomTemp"), this._text(cover, "room_temp_entity",

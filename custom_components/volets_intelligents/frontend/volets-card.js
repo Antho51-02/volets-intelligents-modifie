@@ -25,6 +25,12 @@ const I18N = {
     "card.pauseAria": "Mettre en pause {name}",
     "card.resumeAria": "Reprendre {name}",
     "card.openAria": "Ouvrir le contrôle de {name}",
+    "card.openCover": "Ouvrir {name}",
+    "card.stopCover": "Arrêter {name}",
+    "card.myCover": "Position favorite My de {name}",
+    "card.closeCover": "Fermer {name}",
+    "card.openTime": "Ouverture",
+    "card.closeTime": "Fermeture",
     "card.other": "Autres volets",
     "card.collapsible": "Façades repliables",
     "card.count": "{n} volets",
@@ -95,6 +101,12 @@ const I18N = {
     "card.pauseAria": "Pause {name}",
     "card.resumeAria": "Resume {name}",
     "card.openAria": "Open controls for {name}",
+    "card.openCover": "Open {name}",
+    "card.stopCover": "Stop {name}",
+    "card.myCover": "Favourite My position for {name}",
+    "card.closeCover": "Close {name}",
+    "card.openTime": "Opening",
+    "card.closeTime": "Closing",
     "card.other": "Other shutters",
     "card.collapsible": "Collapsible facades",
     "card.count": "{n} shutters",
@@ -249,6 +261,9 @@ button:focus-visible { outline: 2px solid var(--primary-color, #03a9f4); outline
 .dot { width: 14px; height: 14px; border-radius: 50%; background: var(--c); flex: none; }
 .name { flex: 1 1 140px; min-width: 0; display: flex; flex-direction: column; }
 .ctl { display: flex; align-items: center; gap: 6px; margin-left: auto; }
+.cover-controls { display: flex; gap: 4px; }
+.cover-schedules { display: flex; gap: 6px; }
+.schedule-time { display: inline-flex; align-items: center; gap: 4px; }
 .name > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .name.link { cursor: pointer; border-radius: 6px; }
 .name.link:hover { background: var(--secondary-background-color, rgba(127,127,127,.12)); }
@@ -437,7 +452,7 @@ class VoletsIntelligentsCard extends HTMLElement {
     return JSON.stringify([st.mode, st.scenario, st.scenario_kind, st.scenarios || null,
       Object.entries(st.facades || {}).map(([id, f]) => [id, f.name, f.exposed, f.windows, f.next_end]),
       (st.covers || []).map((c) => [c.entity_id, c.name, c.facade, c.status, c.reason, c.position, c.enabled,
-        c.schedule_open_enabled, c.schedule_close_enabled, c.paused_until])]);
+        c.schedule_open_enabled, c.schedule_close_enabled, c.schedule_open_time, c.schedule_close_time, c.paused_until])]);
   }
 
   async _command(payload) {
@@ -658,6 +673,36 @@ class VoletsIntelligentsCard extends HTMLElement {
     }));
   }
 
+  _coverControls(c, name) {
+    return el("span", { class: "cover-controls", role: "group" },
+      ["open", "stop", "my", "close"].map((action) => {
+        const label = action === "my" ? "My" : action === "open" ? "↑" : action === "close" ? "↓" : "■";
+        return el("button", {
+          class: "btn icon", type: "button", text: label,
+          disabled: this._busy,
+          "aria-label": this._t(`card.${action}Cover`, { name }),
+          title: this._t(`card.${action}Cover`, { name }),
+          onclick: () => this._command({ command: "cover_action", entity_id: c.entity_id, action }),
+        });
+      }));
+  }
+
+  _scheduleTimes(c, st) {
+    const input = (which, value, fallback) => el("label", { class: "schedule-time" },
+      el("span", { text: this._t(`card.${which}Time`) }),
+      el("input", {
+        type: "time",
+        value: value || fallback || "",
+        disabled: this._busy,
+        onchange: (ev) => this._command({
+          command: "set_schedule_time", entity_id: c.entity_id, which, value: ev.target.value,
+        }),
+      }));
+    return el("span", { class: "cover-schedules" },
+      input("open", c.schedule_open_time, st && st.schedule_open),
+      input("close", c.schedule_close_time, st && st.schedule_close));
+  }
+
   _row(c, st) {
     const known = c.status in STATUS_COLORS;
     const label = known ? this._t(`status.${c.status}`) : String(c.status);
@@ -679,6 +724,8 @@ class VoletsIntelligentsCard extends HTMLElement {
         this._reopenText(c, st) ? el("span", { class: "small c-orange reopen", text: this._reopenText(c, st) }) : null),
       el("span", { class: "pos muted", text: typeof c.position === "number" ? `${c.position}\u00a0%` : "—" }),
       el("div", { class: "ctl" },
+        this._coverControls(c, name),
+        this._scheduleTimes(c, st),
         this._flags(c, name),
         el("button", {
           class: "btn", type: "button", text: paused ? this._t("card.resume") : this._t("card.pause"),

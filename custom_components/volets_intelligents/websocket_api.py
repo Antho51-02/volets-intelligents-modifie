@@ -230,12 +230,17 @@ def ws_subscribe_status(hass: HomeAssistant, connection, msg: dict[str, Any]) ->
     {
         vol.Required("type"): f"{DOMAIN}/command",
         vol.Required("command"): vol.In(
-            ("set_mode", "set_scenario", "pause", "resume", "evaluate", "set_enabled")
+            (
+                "set_mode", "set_scenario", "pause", "resume", "evaluate", "set_enabled",
+                "set_schedule_time", "cover_action",
+            )
         ),
         vol.Optional("value"): str,
         vol.Optional("entity_id"): str,
         vol.Optional("enabled"): bool,
         vol.Optional("field"): vol.In(("enabled", "schedule_open_enabled", "schedule_close_enabled")),
+        vol.Optional("which"): vol.In(("open", "close")),
+        vol.Optional("action"): vol.In(("open", "close", "stop", "my")),
         vol.Optional("minutes"): vol.All(int, vol.Range(min=1, max=1440)),
     }
 )
@@ -252,7 +257,7 @@ async def ws_command(hass: HomeAssistant, connection, msg: dict[str, Any]) -> No
         _check_control(connection, [_select_entity_id(hass, manager, "mode")])
     elif command == "set_scenario":
         _check_control(connection, [_select_entity_id(hass, manager, "scenario")])
-    elif command in ("pause", "resume", "set_enabled"):
+    elif command in ("pause", "resume", "set_enabled", "set_schedule_time", "cover_action"):
         _check_control(connection, targets or sorted(manager.runtime_keys()))
     try:
         if command == "set_mode":
@@ -267,6 +272,17 @@ async def ws_command(hass: HomeAssistant, connection, msg: dict[str, Any]) -> No
             if not msg.get("entity_id") or "enabled" not in msg:
                 raise HomeAssistantError("entity_id et enabled sont requis")
             await manager.async_set_cover_flag(msg["entity_id"], msg.get("field", "enabled"), msg["enabled"])
+        elif command == "set_schedule_time":
+            if not msg.get("entity_id") or not msg.get("which"):
+                raise HomeAssistantError("entity_id et which sont requis")
+            raw = msg.get("value")
+            await manager.async_set_cover_schedule_time(
+                msg["entity_id"], msg["which"], raw if raw else None
+            )
+        elif command == "cover_action":
+            if not msg.get("entity_id") or not msg.get("action"):
+                raise HomeAssistantError("entity_id et action sont requis")
+            await manager.async_cover_action(msg["entity_id"], msg["action"])
         else:
             await manager.async_evaluate()
     except HomeAssistantError as err:
